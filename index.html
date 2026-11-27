@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Табличный редактор</title>
+  <style>
+    :root {
+      --bg: #0e1016;
+      --panel: #161923;
+      --panel-2: #1c202c;
+      --line: #2a3040;
+      --text: #e6e9f0;
+      --muted: #8b94a8;
+      --accent: #6d8bff;
+      --accent-2: #a06bff;
+      --hover: #242a3a;
+      --cell-font: 13px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    .hidden { display: none !important; }
+
+    body {
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font: 13px/1.4 "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    /* ===== ВЕРХНЯЯ ПАНЕЛЬ (ЗАФИКСИРОВАНА) ===== */
+    .titlebar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+      height: 48px; display: flex; align-items: center; gap: 14px;
+      padding: 0 16px; background: linear-gradient(90deg, #191d2b, #12151f);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+    .brand-mark {
+      width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 0 14px rgba(109, 139, 255, .35);
+    }
+    .brand-mark svg { width: 15px; height: 15px; }
+    .brand-sub { color: var(--muted); font-weight: 400; font-size: 12px; }
+    .titlebar-spacer { flex: 1; }
+    .search {
+      width: 240px; height: 28px; display: flex; align-items: center; gap: 7px;
+      padding: 0 10px; background: #0e111a; border: 1px solid var(--line); border-radius: 6px;
+      color: var(--muted);
+    }
+    .search svg { width: 13px; height: 13px; flex: none; }
+    .search input { border: 0; outline: 0; background: transparent; color: var(--text); width: 100%; font: inherit; }
+    .search input::placeholder { color: var(--muted); }
+    .avatar {
+      width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+      background: #2b3350; color: #cdd6ff; font-weight: 700; font-size: 11px;
+    }
+
+    /* ===== МЕНЮ ===== */
+    .menubar {
+      position: fixed; top: 48px; left: 0; right: 0; z-index: 30;
+      height: 32px; display: flex; align-items: center; gap: 2px;
+      padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line);
+    }
+    .menubar button {
+      background: transparent; border: 0; color: var(--muted);
+      padding: 5px 10px; border-radius: 5px; cursor: pointer; font: inherit;
+    }
+    .menubar button:hover, .menubar button.open { background: var(--hover); color: var(--text); }
+
+    .dropdown {
+      position: fixed; z-index: 60; min-width: 230px; padding: 6px;
+      background: var(--panel-2); border: 1px solid #394156; border-radius: 8px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, .5);
+    }
+    .dropdown button {
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      width: 100%; padding: 7px 10px; border: 0; border-radius: 5px;
+      background: transparent; color: var(--text); cursor: pointer; font: inherit; text-align: left;
+    }
+    .dropdown button:hover { background: var(--accent); color: white; }
+    .dropdown .hint { color: var(--muted); font-size: 11px; }
+    .dropdown button:hover .hint { color: #e6e9ff; }
+    .dropdown .divider { height: 1px; margin: 5px 4px; background: var(--line); }
+
+    /* ===== ПАНЕЛЬ ИНСТРУМЕНТОВ ===== */
+    .toolbar {
+      position: fixed; top: 80px; left: 0; right: 0; z-index: 30;
+      height: 42px; display: flex; align-items: center; gap: 3px;
+      padding: 0 10px; background: var(--panel-2); border-bottom: 1px solid var(--line); overflow-x: auto;
+    }
+    .tool {
+      width: 30px; height: 30px; flex: none; display: grid; place-items: center;
+      background: transparent; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer;
+    }
+    .tool:hover { background: var(--hover); color: var(--text); }
+    .tool.primary { color: #b9c7ff; background: rgba(109, 139, 255, .12); }
+    .tool svg { width: 16px; height: 16px; }
+    .sep { width: 1px; height: 20px; margin: 0 6px; background: var(--line); flex: none; }
+    .file-name { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; padding-left: 12px; }
+
+    /* ===== РАЗДЕЛЫ ===== */
+    .sections {
+      position: fixed; top: 122px; left: 0; right: 0; z-index: 31;
+      height: 34px; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: #141824; border-bottom: 1px solid var(--line);
+    }
+    .sections-label {
+      align-self: center; margin-right: 8px; color: var(--muted);
+      font-size: 10px; text-transform: uppercase; letter-spacing: .08em;
+    }
+    .section-tab {
+      display: flex; align-items: center; gap: 7px; padding: 0 12px;
+      border: 0; border-bottom: 2px solid transparent; background: transparent;
+      color: var(--muted); cursor: pointer; font: inherit; white-space: nowrap;
+    }
+    .section-tab.active { color: #dbe2ff; background: #1d2333; border-bottom-color: var(--accent-2); }
+    .section-tab:hover { color: var(--text); }
+    .section-tab .badge { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-2); }
+    .section-add, .section-more {
+      align-self: center; width: 26px; height: 26px; flex: none;
+      border: 0; border-radius: 5px; background: transparent; color: var(--muted);
+      cursor: pointer; font-size: 17px; line-height: 1;
+    }
+    .section-add:hover, .section-more:hover { background: var(--hover); color: var(--text); }
+
+    /* ===== ВКЛАДКИ ЛИСТОВ ===== */
+    .tabs {
+      position: fixed; top: 156px; left: 0; right: 0; z-index: 30;
+      height: 36px; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto;
+    }
+    .tab {
+      display: flex; align-items: center; gap: 8px; padding: 0 14px;
+      color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap;
+    }
+    .tab.active { color: var(--text); background: var(--bg); border-bottom-color: var(--accent); }
+    .tab:hover { color: var(--text); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+    .tab-add {
+      align-self: center; width: 26px; height: 26px; flex: none;
+      border: 0; border-radius: 5px; background: transparent; color: var(--muted);
+      cursor: pointer; font-size: 18px; line-height: 1;
+    }
+    .tab-add:hover { background: var(--hover); color: var(--text); }
+
+    /* ===== РАБОЧАЯ ОБЛАСТЬ: БОЛЬШОЙ ЛИСТ С ПРОКРУТКОЙ ===== */
+    .workspace {
+      position: fixed; top: 192px; bottom: 26px; left: 0; right: 0;
+      overflow: auto; background: #0b0d13;
+      scrollbar-color: #3a4258 #12151e; scrollbar-width: thin;
+    }
+    .workspace::-webkit-scrollbar { width: 12px; height: 12px; }
+    .workspace::-webkit-scrollbar-track { background: #12151e; }
+    .workspace::-webkit-scrollbar-thumb { background: #3a4258; border-radius: 6px; }
+    .workspace::-webkit-scrollbar-thumb:hover { background: #4b5676; }
+
+    .sheet { width: max-content; min-width: 100%; background: #12151e; }
+    table {
+      border-collapse: separate; border-spacing: 0; table-layout: fixed;
+      width: max-content; font-size: var(--cell-font);
+    }
+    th, td { padding: 0; border-right: 1px solid #212635; border-bottom: 1px solid #212635; }
+
+    .corner, .col-head, .row-head {
+      position: sticky; background: #1b2030; color: #9aa5bd;
+      font-weight: 600; text-align: center; user-select: none;
+    }
+    .corner { top: 0; left: 0; z-index: 6; width: 48px; min-width: 48px; height: 26px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .col-head { top: 0; z-index: 5; height: 26px; min-width: 110px; cursor: pointer; }
+    .col-head:hover, .row-head:hover { background: #2b3450; color: #dce3ff; }
+    .row-head { left: 0; z-index: 4; width: 48px; min-width: 48px; height: 28px; cursor: pointer; }
+
+    .cell {
+      width: 110px; min-width: 110px; height: 28px;
+      padding: 0 8px; background: #12151e;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      vertical-align: middle;
+    }
+    .cell.selected {
+      box-shadow: inset 0 0 0 2px var(--accent); background: rgba(109, 139, 255, .10);
+    }
+    .cell[contenteditable]:hover { background: rgba(109, 139, 255, .05); }
+    .align-center .cell { text-align: center; }
+    .align-right .cell { text-align: right; }
+    .bold-table .cell { font-weight: 700; }
+    .italic-table .cell { font-style: italic; }
+
+    .statusbar {
+      height: 26px; display: flex; align-items: center; gap: 18px;
+      padding: 0 16px; background: var(--panel); border-top: 1px solid var(--line);
+      color: var(--muted); font-size: 11px; position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+    }
+
+    .toast {
+      position: fixed; bottom: 46px; left: 50%; z-index: 80;
+      padding: 10px 18px; border-radius: 8px; background: #263052; border: 1px solid #42538c;
+      color: #e8ecff; opacity: 0; pointer-events: none; transform: translate(-50%, 10px);
+      transition: opacity .18s, transform .18s; box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 90; display: grid; place-items: center;
+      background: rgba(5, 7, 12, .7);
+    }
+    .modal {
+      width: min(440px, 90vw); padding: 22px; border-radius: 12px;
+      background: var(--panel-2); border: 1px solid #394156; box-shadow: 0 20px 60px rgba(0,0,0,.6);
+    }
+    .modal h2 { font-size: 17px; margin-bottom: 14px; }
+    .modal dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; color: var(--muted); }
+    .modal dt { color: var(--text); font-weight: 600; }
+    .modal button.close {
+      margin-top: 20px; padding: 8px 14px; border: 0; border-radius: 6px;
+      background: var(--accent); color: white; cursor: pointer; font: inherit;
+    }
+
+    /* ===== ПОЛЬЗОВАТЕЛИ, ПРАВА, ПАНЕЛИ ===== */
+    .user-area { display: flex; align-items: center; gap: 8px; }
+    .user-name { color: #cdd4e6; font-size: 12px; }
+    .user-badge {
+      padding: 3px 7px; border-radius: 10px; font-size: 10px;
+      background: rgba(160, 107, 255, .18); color: #cbb0ff;
+    }
+    .user-badge.owner { background: rgba(109, 139, 255, .18); color: #b9c7ff; }
+    .user-badge.view { background: rgba(139, 148, 168, .18); color: #b9c1d2; }
+    .small-btn {
+      height: 28px; padding: 0 10px; border: 1px solid #394156; border-radius: 6px;
+      background: #1d2333; color: #d5dcf0; cursor: pointer; font: inherit;
+    }
+    .small-btn:hover { background: #2b3450; border-color: #55628a; }
+    .small-btn.danger { color: #ff9aab; border-color: #6b3444; background: #2a1b24; }
+    .small-btn.accent { background: var(--accent); border-color: var(--accent); color: white; }
+    .icon-btn { width: 30px; height: 30px; font-size: 16px; padding: 0; }
+    body.readonly .tool:not([data-action="saveXlsx"]):not([data-action="openFile"]):not([data-action="exportCsv"]),
+    body.readonly .tab-add, body.readonly .section-add, body.readonly .section-more { opacity: .35; pointer-events: none; }
+    body.readonly .cell { cursor: default; }
+
+    .modal.wide { width: min(680px, 94vw); max-height: 82vh; overflow: auto; }
+    .modal h3 { margin: 18px 0 8px; font-size: 13px; color: #b9c7ff; }
+    .modal input, .modal select {
+      width: 100%; height: 34px; padding: 0 9px; margin-bottom: 8px;
+      border: 1px solid #394156; border-radius: 6px; background: #0e111a;
+      color: var(--text); outline: none; font: inherit;
+    }
+    .modal input:focus, .modal select:focus { border-color: var(--accent); }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: 1; }
+    .row > button { flex: none; }
+    .list { margin-top: 10px; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+    .list-item {
+      display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+      border-bottom: 1px solid #252b3a; background: #171b27;
+    }
+    .list-item:last-child { border-bottom: 0; }
+    .list-item .grow { flex: 1; min-width: 0; }
+    .list-item .meta { color: var(--muted); font-size: 11px; }
+    .list-item strong { display: block; font-size: 13px; font-weight: 600; }
+    .empty { padding: 18px; text-align: center; color: var(--muted); }
+    .modal .error-text { min-height: 18px; color: #ff8095; font-size: 12px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div id="loadingScreen" style="position:fixed;inset:0;z-index:9999;background:#0b0d13;display:grid;place-items:center;color:#9aa5bd;font:14px 'Segoe UI',Arial,sans-serif">Загрузка…</div>
+
+  <header class="titlebar">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="1.6">
+          <rect x="1.5" y="1.5" width="13" height="13" rx="2"/>
+          <path d="M1.5 6h13M1.5 10.5h13M6 1.5v13M10.5 1.5v13"/>
+        </svg>
+      </span>
+      Табличный редактор <span class="brand-sub">/ <span id="bookName">рабочая книга</span></span>
+    </div>
+    <div class="titlebar-spacer"></div>
+    <label class="search">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/>
+      </svg>
+      <input type="text" id="searchInput" placeholder="Поиск по таблице">
+    </label>
+    <div class="user-area">
+      <span class="user-name" id="userName">…</span>
+      <button class="small-btn hidden" id="adminBtn" title="Админ-панель">⚙</button>
+      <button class="small-btn" id="logoutBtn" title="Выйти">Выйти</button>
+    </div>
+  </header>
+
+  <nav class="menubar" id="menubar">
+    <button data-menu="file">Файл</button><button data-menu="section">Раздел</button><button data-menu="edit">Правка</button>
+    <button data-menu="view">Вид</button><button data-menu="insert">Вставка</button>
+    <button data-menu="format">Формат</button><button data-menu="table">Таблица</button>
+    <button data-menu="help">Справка</button>
+  </nav>
+
+  <div class="toolbar" id="toolbar">
+    <button class="tool primary" data-action="newSheet" title="Новый лист">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3v10M3 8h10"/></svg>
+    </button>
+    <button class="tool" data-action="openFile" title="Открыть Excel / CSV (Ctrl+O)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 5V3h5l1.5 1.5h6.5V12H1.5z"/><path d="M1.5 5h13v7h-13z"/></svg>
+    </button>
+    <button class="tool" data-action="saveXlsx" title="Сохранить в Excel (Ctrl+S)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 2.5h9l2 2v9h-13z"/><path d="M5 2.5v4h6v-4M5 13.5v-4h6v4"/></svg>
+    </button>
+    <span class="sep"></span>
+    <button class="tool" data-action="undo" title="Отменить (Ctrl+Z)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 4L2.5 7.5 6 11"/><path d="M2.5 7.5H10a3.5 3.5 0 010 7"/></svg>
+    </button>
+    <button class="tool" data-action="redo" title="Повторить (Ctrl+Y)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 4l3.5 3.5L10 11"/><path d="M13.5 7.5H6a3.5 3.5 0 000 7"/></svg>
+    </button>
+    <span class="sep"></span>
+    <button class="tool" data-action="addRow" title="Добавить строку">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <rect x="2" y="1.8" width="12" height="4.4" rx="0.8"/>
+        <path d="M6 1.8v4.4M10 1.8v4.4"/>
+        <path d="M8 9v5M5.5 11.5h5"/>
+      </svg>
+    </button>
+    <button class="tool" data-action="addCol" title="Добавить столбец">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <rect x="1.8" y="2" width="4.4" height="12" rx="0.8"/>
+        <path d="M1.8 6h4.4M1.8 10h4.4"/>
+        <path d="M11 4.5v7M7.5 8h7"/>
+      </svg>
+    </button>
+    <button class="tool" id="deleteBtn" title="Удалить строку или столбец">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.2h6.6L12 4"/>
+        <path d="M6.5 6.5v4.5M9.5 6.5v4.5"/>
+      </svg>
+    </button>
+    <span class="sep"></span>
+    <button class="tool" data-action="alignLeft" title="По левому краю">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h8M2 12h12"/></svg>
+    </button>
+    <button class="tool" data-action="exportCsv" title="Экспорт CSV">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2v8M5 7l3 3 3-3M2.5 12v1.5h11V12"/></svg>
+    </button>
+    <span class="sep"></span>
+    <button class="tool" id="tablesBtn" title="Мои таблицы">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M1.5 6h13M6 6v8"/></svg>
+    </button>
+    <button class="tool" id="saveServerBtn" title="Сохранить на сервер">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 1.5h8l2 2v11H3z"/><path d="M5.5 1.5v4h5v-4M5.5 14.5v-4h5v4"/></svg>
+    </button>
+    <button class="tool" id="shareBtn" title="Поделиться разделом">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="3.5" r="2"/><circle cx="4" cy="8" r="2"/><circle cx="12" cy="12.5" r="2"/><path d="M5.8 7l4.4-2.5M5.8 9l4.4 2.5"/></svg>
+    </button>
+    <span class="file-name" id="fileName">книга.xlsx · автосохранение в браузере</span>
+  </div>
+
+  <div class="sections" id="sections"></div>
+  <div class="tabs" id="tabs"></div>
+
+  <main class="workspace">
+    <div class="sheet">
+      <table id="grid"></table>
+    </div>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statusText">Готово</span><span id="statusInfo"></span><span>UTF-8</span>
+  </footer>
+
+  <input type="file" id="fileInput" class="hidden" accept=".xlsx,.xls,.xlsm,.csv,.ods">
+  <div class="dropdown hidden" id="dropdown"></div>
+  <div class="dropdown hidden" id="deleteMenu">
+    <button data-action="deleteRow">Удалить строку <span class="hint">активная строка</span></button>
+    <button data-action="deleteCol">Удалить столбец <span class="hint">активный столбец</span></button>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <div class="modal-backdrop hidden" id="helpModal">
+    <div class="modal">
+      <h2>Горячие клавиши</h2>
+      <dl>
+        <dt>Ctrl + O</dt><dd>Открыть Excel / CSV</dd>
+        <dt>Ctrl + S</dt><dd>Сохранить в Excel (.xlsx)</dd>
+        <dt>Ctrl + N</dt><dd>Новый лист</dd>
+        <dt>Ctrl + Z / Y</dt><dd>Отменить / повторить</dd>
+        <dt>Tab / Enter</dt><dd>Переход по ячейкам</dd>
+        <dt>Стрелки</dt><dd>Перемещение по таблице</dd>
+        <dt>Delete</dt><dd>Очистить ячейку</dd>
+      </dl>
+      <button class="close" id="helpClose">Понятно</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="appModal">
+    <div class="modal wide" id="appModalCard"></div>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script>
+  (() => {
+    'use strict';
+
+    const LS_KEY = 'table-editor-v1';
+    const $ = id => document.getElementById(id);
+    const grid = $('grid'), tabs = $('tabs'), sectionsBar = $('sections');
+    const dropdown = $('dropdown'), fileInput = $('fileInput');
+    const clone = obj => JSON.parse(JSON.stringify(obj));
+    const section = () => state;
+    const sheet = () => section().sheets[section().active];
+    const cleanName = name => String(name || 'Без имени').replace(/[\[\]:*?/\\]/g, '_').slice(0, 31);
+
+    const colLetter = n => {
+      let s = '';
+      for (let i = n + 1; i > 0; i = Math.floor((i - 1) / 26)) {
+        s = String.fromCharCode(65 + (i - 1) % 26) + s;
+      }
+      return s;
+    };
+
+    const MIN_ROWS = 30, MIN_COLS = 26;
+
+    function makeSheet(name, data) {
+      return { name: cleanName(name), data: normalize(data || []), past: [], future: [] };
+    }
+
+    function normalize(rows) {
+      const out = (Array.isArray(rows) ? rows : []).map(row =>
+        (Array.isArray(row) ? row : [row]).map(v => v === null || v === undefined ? '' : String(v))
+      );
+      const width = Math.max(MIN_COLS, ...out.map(r => r.length));
+      const height = Math.max(MIN_ROWS, out.length);
+      for (let r = 0; r < height; r++) {
+        if (!out[r]) out[r] = [];
+        while (out[r].length < width) out[r].push('');
+      }
+      return out;
+    }
+
+    function trimData(data) {
+      const rows = data.map(r => r.slice());
+      while (rows.length && rows[rows.length - 1].every(v => v === '')) rows.pop();
+      let width = rows.length ? Math.max(...rows.map(r => r.length)) : 1;
+      while (width > 1 && rows.every(r => r[width - 1] === '')) width--;
+      const out = rows.map(r => r.slice(0, width));
+      return out.length ? out : [['']];
+    }
+
+    function makeSection(name) {
+      return {
+        name: cleanName(name),
+        sheets: [makeSheet('Таблица 1')],
+        active: 0,
+        fileName: 'книга.xlsx',
+        align: 'left',
+        bold: false,
+        italic: false,
+        fontSize: 13
+      };
+    }
+
+    function defaultState() {
+      return makeSection('Раздел 1');
+    }
+
+    // В памяти всегда находится documents одного раздела.
+    // Список разделов и их права приходят с сервера.
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(LS_KEY);
+        if (!raw) return defaultState();
+        const saved = JSON.parse(raw);
+        let doc = saved;
+        if (saved.sections && saved.sections.length) {
+          doc = saved.sections[Math.min(saved.activeSection || 0, saved.sections.length - 1)] || saved.sections[0];
+        }
+        if (!doc || !Array.isArray(doc.sheets)) return defaultState();
+        const sheets = doc.sheets.length ? doc.sheets : [{ name: 'Таблица 1', data: [] }];
+        return {
+          ...makeSection(doc.name || 'Раздел 1'),
+          sheets: sheets.map(s => makeSheet(s.name, s.data)),
+          active: Math.min(doc.active || 0, sheets.length - 1),
+          fileName: doc.fileName || 'книга.xlsx',
+          align: doc.align || 'left', bold: !!doc.bold, italic: !!doc.italic,
+          fontSize: doc.fontSize || 13
+        };
+      } catch { return defaultState(); }
+    }
+
+    let state = loadState();
+    let selected = { r: 0, c: 0 };
+    let editBefore = null, editChanged = false, toastTimer = null, menuButton = null;
+
+    let me = null;
+    let currentTableId = null, currentTableTitle = '', currentTableOwnerId = null;
+    let currentSectionId = null, currentTitle = '', currentPermission = 'owner', currentOwnerId = null;
+    let currentCanCreate = false;
+    let tables = [], sections = [];
+    let ready = false, dirty = false, suppressSave = false, saveTimer = null;
+    const canEdit = () => currentPermission === 'owner' || currentPermission === 'edit';
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function persist() {
+      if (canEdit()) {
+        try { localStorage.setItem(LS_KEY, JSON.stringify(exportDoc())); } catch {}
+      }
+      $('bookName').textContent = (currentTableTitle || 'без таблицы') + ' / ' + state.name;
+      if (ready && canEdit() && !suppressSave) { dirty = true; scheduleSave(); }
+      updateSaveLabel();
+    }
+
+    function toast(message) {
+      const el = $('toast');
+      el.textContent = message;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function pushHistory(s) {
+      s.past.push(clone(s.data));
+      if (s.past.length > 60) s.past.shift();
+      s.future.length = 0;
+    }
+
+    function renderSections() {
+      sectionsBar.innerHTML = '';
+      const label = document.createElement('span');
+      label.className = 'sections-label'; label.textContent = 'Разделы';
+      sectionsBar.append(label);
+      sections.forEach(sec => {
+        const tab = document.createElement('button');
+        tab.className = 'section-tab' + (sec.id === currentSectionId ? ' active' : '');
+        tab.title = sec.title + ' · ' + permLabel(sec.permission) + ' · двойной клик — переименовать';
+        tab.innerHTML = '<span class="badge"></span>';
+        tab.append(document.createTextNode(sec.title));
+        tab.addEventListener('click', () => openSection(sec.id).catch(err => toast(err.message)));
+        tab.addEventListener('dblclick', () => run('renameSection'));
+        sectionsBar.append(tab);
+      });
+      const canCreate = me && currentSectionId && currentCanCreate;
+      const add = document.createElement('button');
+      add.className = 'section-add'; add.textContent = '+';
+      add.title = canCreate ? 'Новый раздел' : 'Создавать разделы здесь нельзя';
+      add.style.opacity = canCreate ? '' : '.35';
+      add.style.pointerEvents = canCreate ? '' : 'none';
+      add.addEventListener('click', () => run('newSection'));
+      sectionsBar.append(add);
+      const more = document.createElement('button');
+      more.className = 'section-more'; more.textContent = '⋯'; more.title = 'Действия с разделом';
+      more.dataset.menu = 'section';
+      sectionsBar.append(more);
+    }
+
+    function renderTabs() {
+      tabs.innerHTML = '';
+      section().sheets.forEach((s, i) => {
+        const tab = document.createElement('div');
+        tab.className = 'tab' + (i === section().active ? ' active' : '');
+        tab.innerHTML = '<span class="dot"></span>';
+        tab.append(document.createTextNode(s.name));
+        tab.addEventListener('click', () => {
+          section().active = i; selected = { r: 0, c: 0 }; render();
+        });
+        tabs.append(tab);
+      });
+      const add = document.createElement('button');
+      add.className = 'tab-add'; add.textContent = '+'; add.title = 'Новый лист';
+      add.addEventListener('click', () => run('newSheet'));
+      tabs.append(add);
+    }
+
+    function renderGrid() {
+      const data = sheet().data;
+      const table = grid;
+      table.innerHTML = '';
+      table.className = 'align-' + section().align + (section().bold ? ' bold-table' : '') + (section().italic ? ' italic-table' : '');
+      document.documentElement.style.setProperty('--cell-font', section().fontSize + 'px');
+
+      const thead = document.createElement('thead'), headRow = document.createElement('tr');
+      const corner = document.createElement('th');
+      corner.className = 'corner'; corner.title = 'Столбцы A…Z, строки 1…30';
+      headRow.append(corner);
+      data[0].forEach((_, c) => {
+        const th = document.createElement('th');
+        th.className = 'col-head'; th.textContent = colLetter(c); th.dataset.c = c;
+        headRow.append(th);
+      });
+      thead.append(headRow); table.append(thead);
+
+      const tbody = document.createElement('tbody');
+      data.forEach((row, r) => {
+        const tr = document.createElement('tr');
+        const rh = document.createElement('th');
+        rh.className = 'row-head'; rh.textContent = String(r + 1); rh.dataset.r = r;
+        tr.append(rh);
+        row.forEach((value, c) => tr.append(makeCell(value, r, c)));
+        tbody.append(tr);
+      });
+      table.append(tbody);
+    }
+
+    function makeCell(value, r, c) {
+      const cell = document.createElement('td');
+      cell.className = 'cell';
+      cell.contentEditable = canEdit() ? 'true' : 'false';
+      cell.spellcheck = false;
+      cell.dataset.r = r; cell.dataset.c = c;
+      cell.textContent = value;
+      if (r === selected.r && c === selected.c) cell.classList.add('selected');
+      return cell;
+    }
+
+    function updateStatus() {
+      const d = sheet().data;
+      $('statusInfo').textContent = `${section().name} · ${d.length} строк · ${d[0].length} столбцов · ${section().sheets.length} лист(а)`;
+    }
+
+    function render() {
+      selected.r = Math.min(selected.r, sheet().data.length - 1);
+      selected.c = Math.min(selected.c, sheet().data[0].length - 1);
+      renderSections(); renderTabs(); renderGrid(); updateStatus(); persist();
+    }
+
+    function selectCell(r, c, focus) {
+      selected = { r, c };
+      grid.querySelectorAll('.selected').forEach(el => el.classList.remove('selected'));
+      const cell = grid.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+      if (cell) {
+        cell.classList.add('selected');
+        if (focus) {
+          cell.focus();
+          const range = document.createRange(); range.selectNodeContents(cell); range.collapse(false);
+          const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        }
+        cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+
+    /* ===== РЕДАКТИРОВАНИЕ ===== */
+    grid.addEventListener('focusin', e => {
+      const cell = e.target.closest('[data-r]'); if (!cell) return;
+      selectCell(+cell.dataset.r, +cell.dataset.c, false);
+      editBefore = clone(sheet().data); editChanged = false;
+    });
+
+    grid.addEventListener('input', e => {
+      const cell = e.target.closest('[data-r]'); if (!cell) return;
+      const r = +cell.dataset.r, c = +cell.dataset.c, s = sheet();
+      if (!editChanged) { s.past.push(editBefore); if (s.past.length > 60) s.past.shift(); s.future.length = 0; editChanged = true; }
+      s.data[r][c] = cell.textContent;
+      persist();
+    });
+
+    grid.addEventListener('focusout', () => { editChanged = false; });
+
+    grid.addEventListener('click', e => {
+      const rowHead = e.target.closest('.row-head');
+      if (rowHead) { selectCell(+rowHead.dataset.r, 0, true); return; }
+      const colHead = e.target.closest('.col-head');
+      if (colHead) { selectCell(0, +colHead.dataset.c, true); return; }
+      const cell = e.target.closest('[data-r]'); if (!cell) return;
+      selectCell(+cell.dataset.r, +cell.dataset.c, false);
+    });
+
+    function caretAtStart(el) {
+      const sel = window.getSelection();
+      if (!sel.rangeCount) return true;
+      const range = sel.getRangeAt(0).cloneRange();
+      const pre = range.cloneRange(); pre.selectNodeContents(el); pre.setEnd(range.startContainer, range.startOffset);
+      return pre.toString().length === 0;
+    }
+    function caretAtEnd(el) {
+      const sel = window.getSelection();
+      if (!sel.rangeCount) return true;
+      const range = sel.getRangeAt(0).cloneRange();
+      const post = range.cloneRange(); post.selectNodeContents(el); post.setStart(range.endContainer, range.endOffset);
+      return post.toString().length === 0;
+    }
+
+    grid.addEventListener('keydown', e => {
+      const cell = e.target.closest('[data-r]'); if (!cell) return;
+      const d = sheet().data;
+      let dr = 0, dc = 0;
+      if (e.key === 'Enter') { e.preventDefault(); dr = 1; }
+      else if (e.key === 'Tab') { e.preventDefault(); dc = e.shiftKey ? -1 : 1; }
+      else if (e.key === 'ArrowUp' && caretAtStart(cell)) { e.preventDefault(); dr = -1; }
+      else if (e.key === 'ArrowDown' && caretAtEnd(cell)) { e.preventDefault(); dr = 1; }
+      else if (e.key === 'ArrowLeft' && caretAtStart(cell)) { e.preventDefault(); dc = -1; }
+      else if (e.key === 'ArrowRight' && caretAtEnd(cell)) { e.preventDefault(); dc = 1; }
+      else if (e.key === 'Delete') { e.preventDefault(); run('clearCell'); return; }
+      else return;
+      selectCell(
+        Math.max(0, Math.min(d.length - 1, selected.r + dr)),
+        Math.max(0, Math.min(d[0].length - 1, selected.c + dc)),
+        true
+      );
+    });
+
+    /* ===== ДЕЙСТВИЯ ===== */
+    function run(action) {
+      const s = sheet();
+      const mutating = [
+        'newSheet', 'newFile',
+        'undo', 'redo', 'clearCell', 'addRow', 'addRowAbove', 'addCol', 'addColLeft',
+        'deleteRow', 'deleteCol', 'renameSheet', 'duplicateSheet', 'deleteSheet',
+        'alignLeft', 'alignCenter', 'alignRight', 'toggleBold', 'toggleItalic',
+        'zoomIn', 'zoomOut', 'openFile'
+      ];
+      if (!canEdit() && mutating.includes(action)) { toast('Доступ только для просмотра'); return; }
+      if (action === 'newSection') return createSection();
+      if (action === 'renameSection') return renameSection();
+      if (action === 'duplicateSection') return duplicateSection();
+      if (action === 'deleteSection') return removeSection();
+      switch (action) {
+        case 'newSheet':
+          section().sheets.push(makeSheet('Лист ' + (section().sheets.length + 1)));
+          section().active = section().sheets.length - 1; selected = { r: 0, c: 0 };
+          render(); toast('Создан новый лист'); break;
+
+        case 'newFile':
+          if (!confirm('Создать новую книгу в текущем разделе? Листы этого раздела будут заменены.')) break;
+          state = makeSection(state.name);
+          selected = { r: 0, c: 0 }; render(); toast('Новая книга создана'); break;
+
+        case 'openFile': fileInput.click(); break;
+
+        case 'saveXlsx': saveXlsx(); break;
+        case 'exportCsv': exportCsv(); break;
+
+        case 'undo':
+          if (!s.past.length) { toast('Отменять нечего'); break; }
+          s.future.push(clone(s.data)); s.data = s.past.pop();
+          render(); toast('Отменено'); break;
+
+        case 'redo':
+          if (!s.future.length) { toast('Повторять нечего'); break; }
+          s.past.push(clone(s.data)); s.data = s.future.pop();
+          render(); toast('Повторено'); break;
+
+        case 'clearCell':
+          pushHistory(s); s.data[selected.r][selected.c] = ''; render(); break;
+
+        case 'addRow':
+          pushHistory(s); s.data.splice(selected.r + 1, 0, Array(s.data[0].length).fill(''));
+          selected.r++; render(); toast('Строка добавлена'); break;
+
+        case 'addRowAbove':
+          pushHistory(s); s.data.splice(selected.r, 0, Array(s.data[0].length).fill(''));
+          render(); toast('Строка добавлена выше'); break;
+
+        case 'addCol':
+          pushHistory(s); s.data.forEach(row => row.splice(selected.c + 1, 0, ''));
+          selected.c++; render(); toast('Столбец добавлен'); break;
+
+        case 'addColLeft':
+          pushHistory(s); s.data.forEach(row => row.splice(selected.c, 0, ''));
+          render(); toast('Столбец добавлен слева'); break;
+
+        case 'deleteRow':
+          if (s.data.length <= 1) { toast('Последнюю строку удалить нельзя'); break; }
+          pushHistory(s); s.data.splice(selected.r, 1);
+          selected.r = Math.min(selected.r, s.data.length - 1); render(); toast('Строка удалена'); break;
+
+        case 'deleteCol':
+          if (s.data[0].length <= 1) { toast('Последний столбец удалить нельзя'); break; }
+          pushHistory(s); s.data.forEach(row => row.splice(selected.c, 1));
+          selected.c = Math.min(selected.c, s.data[0].length - 1); render(); toast('Столбец удалён'); break;
+
+        case 'renameSheet': {
+          const name = prompt('Новое название листа:', s.name);
+          if (name && name.trim()) { s.name = cleanName(name.trim()); render(); }
+          break;
+        }
+        case 'duplicateSheet': {
+          const copy = makeSheet(s.name + ' (копия)', clone(s.data));
+          section().sheets.splice(section().active + 1, 0, copy);
+          section().active++; render(); toast('Лист скопирован'); break;
+        }
+        case 'deleteSheet':
+          if (section().sheets.length <= 1) { toast('Последний лист удалить нельзя'); break; }
+          if (!confirm('Удалить лист «' + s.name + '»?')) break;
+          section().sheets.splice(section().active, 1);
+          section().active = Math.max(0, section().active - 1);
+          selected = { r: 0, c: 0 }; render(); break;
+
+        case 'alignLeft': case 'alignCenter': case 'alignRight':
+          section().align = action.replace('align', '').toLowerCase(); render(); break;
+        case 'toggleBold': section().bold = !section().bold; render(); break;
+        case 'toggleItalic': section().italic = !section().italic; render(); break;
+        case 'zoomIn': section().fontSize = Math.min(28, section().fontSize + 1); render(); break;
+        case 'zoomOut': section().fontSize = Math.max(9, section().fontSize - 1); render(); break;
+        case 'toggleStatus':
+          document.querySelector('.statusbar').classList.toggle('hidden'); break;
+        case 'help':
+          $('helpModal').classList.remove('hidden'); break;
+      }
+    }
+
+    /* ===== EXCEL: ЭКСПОРТ ===== */
+    function saveXlsx() {
+      if (typeof XLSX === 'undefined') { toast('Библиотека Excel не загружена: vendor/xlsx.full.min.js'); return; }
+      const wb = XLSX.utils.book_new();
+      const used = new Set();
+      section().sheets.forEach(s => {
+        let name = cleanName(s.name), i = 2;
+        while (used.has(name.toLowerCase())) name = cleanName(s.name) + '_' + i++;
+        used.add(name.toLowerCase());
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(trimData(s.data)), name);
+      });
+      XLSX.writeFile(wb, section().fileName);
+      toast('Раздел «' + section().name + '» сохранён в ' + section().fileName);
+    }
+
+    function exportCsv() {
+      if (typeof XLSX === 'undefined') { toast('Библиотека Excel не загружена'); return; }
+      const csv = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(trimData(sheet().data)));
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = cleanName(sheet().name) + '.csv';
+      a.click(); URL.revokeObjectURL(a.href);
+      toast('CSV выгружен');
+    }
+
+    /* ===== EXCEL: ИМПОРТ ===== */
+    fileInput.addEventListener('change', e => {
+      const file = e.target.files[0]; if (!file) return;
+      if (typeof XLSX === 'undefined') { toast('Библиотека Excel не загружена'); return; }
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const sheets = wb.SheetNames.map(name => makeSheet(
+            name,
+            XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', blankrows: false })
+          ));
+          section().sheets = sheets.length ? sheets : [makeSheet('Лист 1')];
+          section().active = 0; selected = { r: 0, c: 0 };
+          section().fileName = file.name.replace(/\.(xlsx|xls|xlsm|csv|ods)$/i, '') + '.xlsx';
+          render(); persist();
+          toast(`В раздел «${section().name}» загружено: ${file.name} (${section().sheets.length} лист(а))`);
+        } catch (err) { toast('Не удалось прочитать файл: ' + err.message); }
+      };
+      reader.readAsArrayBuffer(file);
+      fileInput.value = '';
+    });
+
+    /* ===== ПОИСК ===== */
+    $('searchInput').addEventListener('input', e => {
+      const query = e.target.value.trim().toLowerCase();
+      grid.querySelectorAll('[data-r]').forEach(cell => cell.classList.remove('search-hit'));
+      if (!query) return;
+      let first = null;
+      grid.querySelectorAll('[data-r]').forEach(cell => {
+        if ((cell.textContent || '').toLowerCase().includes(query)) {
+          cell.style.background = 'rgba(255, 210, 60, .22)';
+          if (!first) first = cell;
+        } else { cell.style.background = ''; }
+      });
+      if (first) first.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+
+    /* ===== МЕНЮ ===== */
+    const MENUS = {
+      file: [
+        ['Новая книга в текущем разделе', 'newFile', 'Ctrl+N'], ['divider'],
+        ['Открыть Excel / CSV в текущий раздел', 'openFile', 'Ctrl+O'],
+        ['Сохранить раздел в Excel', 'saveXlsx', 'Ctrl+S'],
+        ['Экспорт CSV (текущий лист)', 'exportCsv', '']
+      ],
+      section: [
+        ['Новый раздел', 'newSection', ''],
+        ['Переименовать раздел', 'renameSection', ''],
+        ['Дублировать раздел', 'duplicateSection', ''], ['divider'],
+        ['Удалить раздел', 'deleteSection', '']
+      ],
+      edit: [
+        ['Отменить', 'undo', 'Ctrl+Z'], ['Повторить', 'redo', 'Ctrl+Y'], ['divider'],
+        ['Очистить ячейку', 'clearCell', 'Delete']
+      ],
+      view: [
+        ['Увеличить шрифт', 'zoomIn', ''], ['Уменьшить шрифт', 'zoomOut', ''], ['divider'],
+        ['Показать/скрыть статус-бар', 'toggleStatus', '']
+      ],
+      insert: [
+        ['Строку выше', 'addRowAbove', ''], ['Строку ниже', 'addRow', ''], ['divider'],
+        ['Столбец слева', 'addColLeft', ''], ['Столбец справа', 'addCol', '']
+      ],
+      format: [
+        ['По левому краю', 'alignLeft', ''], ['По центру', 'alignCenter', ''], ['По правому краю', 'alignRight', ''],
+        ['divider'], ['Полужирный', 'toggleBold', ''], ['Курсив', 'toggleItalic', '']
+      ],
+      table: [
+        ['Переименовать лист', 'renameSheet', ''], ['Дублировать лист', 'duplicateSheet', ''],
+        ['Удалить лист', 'deleteSheet', '']
+      ],
+      help: [['Горячие клавиши', 'help', '']]
+    };
+
+    function hideMenu() {
+      dropdown.classList.add('hidden');
+      if (menuButton) menuButton.classList.remove('open');
+      menuButton = null;
+    }
+
+    function hideDeleteMenu() { $('deleteMenu').classList.add('hidden'); }
+
+    $('deleteBtn').addEventListener('click', e => {
+      e.stopPropagation();
+      const menu = $('deleteMenu');
+      const willOpen = menu.classList.contains('hidden');
+      hideMenu(); hideDeleteMenu();
+      if (!willOpen) return;
+      const rect = $('deleteBtn').getBoundingClientRect();
+      menu.style.left = rect.left + 'px';
+      menu.style.top = rect.bottom + 'px';
+      menu.classList.remove('hidden');
+    });
+
+    $('menubar').addEventListener('click', e => {
+      const btn = e.target.closest('[data-menu]');
+      if (!btn) return;
+      if (menuButton === btn) { hideMenu(); return; }
+      hideMenu();
+      menuButton = btn; btn.classList.add('open');
+      dropdown.innerHTML = '';
+      MENUS[btn.dataset.menu].forEach(([label, action, hint]) => {
+        if (label === 'divider') { const d = document.createElement('div'); d.className = 'divider'; dropdown.append(d); return; }
+        const item = document.createElement('button');
+        const text = document.createElement('span'); text.textContent = label;
+        item.append(text);
+        if (hint) { const h = document.createElement('span'); h.className = 'hint'; h.textContent = hint; item.append(h); }
+        item.dataset.action = action;
+        dropdown.append(item);
+      });
+      const rect = btn.getBoundingClientRect();
+      dropdown.style.left = rect.left + 'px';
+      dropdown.style.top = rect.bottom + 'px';
+      dropdown.classList.remove('hidden');
+    });
+
+    document.addEventListener('click', e => {
+      if (!e.target.closest('#dropdown') && !e.target.closest('[data-menu]')) hideMenu();
+      if (!e.target.closest('#deleteMenu') && !e.target.closest('#deleteBtn')) hideDeleteMenu();
+      const actionEl = e.target.closest('[data-action]');
+      if (actionEl) { hideMenu(); hideDeleteMenu(); run(actionEl.dataset.action); }
+    });
+
+    $('helpClose').addEventListener('click', () => $('helpModal').classList.add('hidden'));
+    $('helpModal').addEventListener('click', e => { if (e.target.id === 'helpModal') $('helpModal').classList.add('hidden'); });
+
+    document.addEventListener('keydown', e => {
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveToServer(true); }
+      else if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); run('openFile'); }
+      else if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); run('newSheet'); }
+      else if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); run(e.shiftKey ? 'redo' : 'undo'); }
+      else if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); run('redo'); }
+      else if (e.key === 'Escape') { hideMenu(); hideDeleteMenu(); $('helpModal').classList.add('hidden'); }
+    });
+
+    /* ===== СЕРВЕР: РАЗДЕЛЫ КАК ЕДИНИЦА ДОСТУПА ===== */
+    function exportDoc() {
+      return {
+        name: state.name,
+        sheets: state.sheets.map(s => ({ name: s.name, data: s.data })),
+        active: state.active,
+        fileName: state.fileName,
+        align: state.align, bold: state.bold, italic: state.italic, fontSize: state.fontSize
+      };
+    }
+
+    function blankSectionDoc(name) {
+      return {
+        name, sheets: [{ name: 'Таблица 1', data: [] }], active: 0,
+        fileName: 'книга.xlsx', align: 'left', bold: false, italic: false, fontSize: 13
+      };
+    }
+
+    function applyDoc(doc) {
+      const sheets = Array.isArray(doc && doc.sheets) && doc.sheets.length
+        ? doc.sheets : [{ name: 'Таблица 1', data: [] }];
+      state = {
+        ...makeSection(doc && doc.name ? doc.name : currentTitle || 'Раздел 1'),
+        sheets: sheets.map(s => makeSheet(s.name, s.data)),
+        active: Math.min((doc && doc.active) || 0, sheets.length - 1),
+        fileName: (doc && doc.fileName) || 'книга.xlsx',
+        align: (doc && doc.align) || 'left', bold: !!(doc && doc.bold),
+        italic: !!(doc && doc.italic), fontSize: (doc && doc.fontSize) || 13
+      };
+      selected = { r: 0, c: 0 };
+    }
+
+    async function refreshSections() {
+      const res = await api('GET', '/api/sections');
+      sections = res.sections;
+    }
+
+    const permLabel = p => p === 'owner' ? 'владелец' : p === 'edit' ? 'редактирование' : 'просмотр';
+
+    function updateSaveLabel() {
+      $('fileName').textContent =
+        (currentTitle || 'без названия') + ' · ' + permLabel(currentPermission) +
+        (dirty ? ' · НЕ СОХРАНЕНО' : currentSectionId ? ' · сохранено на сервере' : ' · локальный файл');
+    }
+
+    function scheduleSave() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => saveToServer(false), 1500);
+    }
+
+    async function saveToServer(force) {
+      if (!currentSectionId || !canEdit() || !ready) return;
+      clearTimeout(saveTimer);
+      const sid = currentSectionId;
+      try {
+        await api('PUT', '/api/sections/' + sid, { title: currentTitle, doc: exportDoc() });
+        if (sid === currentSectionId) { dirty = false; updateSaveLabel(); }
+        if (force) toast('Сохранено на сервере');
+      } catch (err) {
+        if (force) toast('Не удалось сохранить: ' + err.message);
+      }
+    }
+
+    function showModal(html) {
+      $('appModalCard').innerHTML = html;
+      $('appModal').classList.remove('hidden');
+    }
+    function closeModal() { $('appModal').classList.add('hidden'); }
+
+    async function openSection(id) {
+      if (currentSectionId && dirty && canEdit()) await saveToServer(false);
+      const sec = await api('GET', '/api/sections/' + id);
+      currentSectionId = sec.id;
+      currentTitle = sec.title; currentPermission = sec.permission; currentOwnerId = sec.owner_id;
+      currentCanCreate = !!sec.can_create;
+      currentTableId = sec.table_id; currentTableTitle = sec.table_title;
+      currentTableOwnerId = sec.table_owner_id;
+      suppressSave = true;
+      applyDoc(sec.doc); render();
+      suppressSave = false;
+      document.body.classList.toggle('readonly', !canEdit());
+      dirty = false; updateSaveLabel();
+      await refreshSections(); renderSections();
+      history.replaceState(null, '', '/index.html?section=' + id);
+    }
+
+    async function loadFirstAvailable() {
+      await refreshSections();
+      if (sections.length) return await openSection(sections[0].id);
+      currentSectionId = null; currentTitle = '';
+      currentPermission = 'view'; currentCanCreate = false;
+      document.body.classList.add('readonly');
+      render();
+    }
+
+    async function openTable(id) {
+      const t = await api('GET', '/api/tables/' + id);
+      currentTableId = t.id; currentTableTitle = t.title; currentTableOwnerId = t.owner_id;
+      await refreshSections();
+      if (!t.sections.length) { toast('В этой таблице нет доступных разделов'); render(); return; }
+      await openSection(t.sections[0].id);
+      toast('Открыта таблица: ' + t.title);
+    }
+
+    async function createSection() {
+      if (!currentCanCreate) { toast('Создавать разделы здесь нельзя'); return; }
+      const name = prompt('Название нового раздела:', 'Раздел ' + (sections.length + 1));
+      if (!name || !name.trim()) return;
+      const title = cleanName(name.trim());
+      try {
+        const created = await api('POST', '/api/sections', {
+          table_id: currentTableId, title, doc: blankSectionDoc(title)
+        });
+        await openSection(created.id);
+        toast('Создан ' + title);
+      } catch (err) { toast(err.message); }
+    }
+
+    async function renameSection() {
+      if (currentPermission !== 'owner') { toast('Переименовывает владелец раздела'); return; }
+      const name = prompt('Название раздела:', currentTitle);
+      if (!name || !name.trim()) return;
+      try {
+        const title = cleanName(name.trim());
+        await api('PUT', '/api/sections/' + currentSectionId, { title });
+        currentTitle = title; state.name = title;
+        await refreshSections(); render(); toast('Раздел переименован');
+      } catch (err) { toast(err.message); }
+    }
+
+    async function duplicateSection() {
+      if (!currentCanCreate) { toast('Создавать разделы здесь нельзя'); return; }
+      const title = cleanName(currentTitle + ' (копия)');
+      try {
+        const created = await api('POST', '/api/sections', {
+          table_id: currentTableId, title, doc: exportDoc()
+        });
+        await openSection(created.id); toast('Раздел скопирован');
+      } catch (err) { toast(err.message); }
+    }
+
+    async function removeSection() {
+      if (currentPermission !== 'owner') { toast('Удаляет владелец раздела'); return; }
+      if (!confirm('Удалить раздел «' + currentTitle + '» со всеми его листами?')) return;
+      try {
+        await api('DELETE', '/api/sections/' + currentSectionId);
+        await refreshSections();
+        if (sections.length) await openSection(sections[0].id);
+        else await loadFirstAvailable();
+        toast('Раздел удалён');
+      } catch (err) { toast(err.message); }
+    }
+
+    async function openTablesModal() {
+      const [tableData, sectionData] = await Promise.all([
+        api('GET', '/api/tables'), api('GET', '/api/sections')
+      ]);
+      const tableList = tableData.tables, sectionList = sectionData.sections;
+      showModal(`
+        <h2>Мои таблицы и разделы</h2>
+        <h3>Новая таблица</h3>
+        <div class="row">
+          <input id="newTableTitle" placeholder="Название новой таблицы">
+          <button class="small-btn accent" id="createTableBtn">Создать</button>
+        </div>
+        <h3>Таблицы</h3>
+        <div class="list">
+          ${tableList.length ? tableList.map(t => `
+            <div class="list-item">
+              <div class="grow"><strong>${esc(t.title)}</strong>
+                <div class="meta">${esc(t.owner)} · ${t.section_count} раздел(ов) · ${esc(String(t.updated_at || '').slice(0, 16).replace('T', ' '))}</div>
+              </div>
+              <button class="small-btn" data-open-table="${t.id}">Открыть</button>
+              ${t.owned ? `<button class="small-btn danger" data-delete-table="${t.id}">Удалить</button>` : ''}
+            </div>`).join('') : '<div class="empty">Таблиц пока нет — создай первую</div>'}
+        </div>
+        <h3>Разделы с доступом</h3>
+        <div class="list">
+          ${sectionList.length ? sectionList.map(s => `
+            <div class="list-item">
+              <div class="grow"><strong>${esc(s.title)}</strong>
+                <div class="meta">${esc(s.table_title)} · ${esc(s.owner)} · ${esc(permLabel(s.permission))}</div>
+              </div>
+              <button class="small-btn" data-open-section="${s.id}">Открыть</button>
+            </div>`).join('') : '<div class="empty">Разделов пока нет</div>'}
+        </div>
+        <div class="error-text" id="modalError"></div>
+        <button class="close" data-close>Закрыть</button>
+      `);
+      const fail = err => { $('modalError').textContent = err.message; };
+      $('createTableBtn').onclick = async () => {
+        const title = $('newTableTitle').value.trim() || 'Новая таблица';
+        try {
+          const created = await api('POST', '/api/tables', { title });
+          closeModal(); await openTable(created.id);
+        } catch (err) { fail(err); }
+      };
+      $('appModalCard').querySelectorAll('[data-open-table]').forEach(btn => {
+        btn.onclick = async () => { try { closeModal(); await openTable(+btn.dataset.openTable); } catch (err) { toast(err.message); } };
+      });
+      $('appModalCard').querySelectorAll('[data-open-section]').forEach(btn => {
+        btn.onclick = async () => { try { closeModal(); await openSection(+btn.dataset.openSection); } catch (err) { toast(err.message); } };
+      });
+      $('appModalCard').querySelectorAll('[data-delete-table]').forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm('Удалить таблицу и все её разделы? Это затронет всех, кому они открыты.')) return;
+          try {
+            await api('DELETE', '/api/tables/' + btn.dataset.deleteTable);
+            await refreshSections();
+            if (sections.length) await openSection(sections[0].id);
+            else await loadFirstAvailable();
+            await openTablesModal(); toast('Таблица удалена');
+          } catch (err) { fail(err); }
+        };
+      });
+    }
+
+    async function openShareModal() {
+      if (currentPermission !== 'owner') { toast('Поделиться может только владелец раздела'); return; }
+      const [shareData, userData] = await Promise.all([
+        api('GET', '/api/sections/' + currentSectionId + '/shares'),
+        api('GET', '/api/users')
+      ]);
+      const available = userData.users.filter(u => u.id !== currentOwnerId && !shareData.shares.some(s => s.user_id === u.id));
+      showModal(`
+        <h2>Доступ к разделу «${esc(currentTitle)}»</h2>
+        <div class="meta" style="margin-bottom:12px">Таблица: ${esc(currentTableTitle)}. Доступ выдаётся только на этот раздел — другие разделы не видны.</div>
+        <h3>Добавить человека</h3>
+        <div class="row">
+          <select id="shareUser"><option value="0">Выберите пользователя</option>
+            ${available.map(u => `<option value="${u.id}">${esc(u.display_name)} (${esc(u.login)})</option>`).join('')}
+          </select>
+          <select id="sharePermission"><option value="view">Просмотр</option><option value="edit">Редактирование</option></select>
+          <button class="small-btn accent" id="addShareBtn">Добавить</button>
+        </div>
+        <h3>Уже имеет доступ</h3>
+        <div class="list">
+          ${shareData.shares.length ? shareData.shares.map(s => `
+            <div class="list-item">
+              <div class="grow"><strong>${esc(s.display_name || s.login)}</strong><div class="meta">${esc(s.login)} · ${esc(permLabel(s.permission))}</div></div>
+              <button class="small-btn danger" data-revoke="${s.user_id}">Убрать</button>
+            </div>`).join('') : '<div class="empty">Никого не приглашено</div>'}
+        </div>
+        <div class="error-text" id="modalError"></div>
+        <button class="close" data-close>Готово</button>
+      `);
+      const fail = err => { $('modalError').textContent = err.message; };
+      $('addShareBtn').onclick = async () => {
+        const user_id = +$('shareUser').value;
+        if (!user_id) { fail(new Error('Выберите пользователя')); return; }
+        try {
+          await api('POST', '/api/sections/' + currentSectionId + '/shares', { user_id, permission: $('sharePermission').value });
+          await openShareModal(); toast('Доступ выдан');
+        } catch (err) { fail(err); }
+      };
+      $('appModalCard').querySelectorAll('[data-revoke]').forEach(btn => {
+        btn.onclick = async () => {
+          try {
+            await api('DELETE', '/api/sections/' + currentSectionId + '/shares/' + btn.dataset.revoke);
+            await openShareModal(); toast('Доступ убран');
+          } catch (err) { fail(err); }
+        };
+      });
+    }
+
+    async function openAdminModal() {
+      const { users } = await api('GET', '/api/admin/users');
+      showModal(`
+        <h2>Админ-панель</h2>
+        <h3>Новый пользователь</h3>
+        <div class="row">
+          <input id="newLogin" placeholder="Логин">
+          <input id="newDisplay" placeholder="Имя">
+          <input id="newPassword" type="password" placeholder="Пароль">
+        </div>
+        <label class="row" style="margin:4px 0 8px;color:var(--muted)">
+          <input type="checkbox" id="newAdmin" style="width:auto;height:auto;margin:0"> Права администратора
+        </label>
+        <button class="small-btn accent" id="createUserBtn">Создать пользователя</button>
+        <h3>Пользователи</h3>
+        <div class="list">
+          ${users.map(u => `
+            <div class="list-item">
+              <div class="grow"><strong>${esc(u.display_name)} ${u.is_admin ? '★' : ''}</strong>
+                <div class="meta">${esc(u.login)} · ID ${u.id}</div></div>
+              <button class="small-btn" data-pass="${u.id}">Пароль</button>
+              <button class="small-btn" data-admin="${u.id}" data-value="${u.is_admin ? 0 : 1}">${u.is_admin ? 'Снять админа' : 'Админ'}</button>
+              <button class="small-btn danger" data-userdel="${u.id}">Удалить</button>
+            </div>`).join('')}
+        </div>
+        <div class="error-text" id="modalError"></div>
+        <button class="close" data-close>Закрыть</button>
+      `);
+      const fail = err => { $('modalError').textContent = err.message; };
+      $('createUserBtn').onclick = async () => {
+        try {
+          await api('POST', '/api/admin/users', {
+            login: $('newLogin').value.trim(), display_name: $('newDisplay').value.trim(),
+            password: $('newPassword').value, is_admin: $('newAdmin').checked
+          });
+          await openAdminModal(); toast('Пользователь создан');
+        } catch (err) { fail(err); }
+      };
+      $('appModalCard').querySelectorAll('[data-pass]').forEach(btn => {
+        btn.onclick = async () => {
+          const password = prompt('Новый пароль (минимум 6 символов):');
+          if (!password) return;
+          try { await api('POST', '/api/admin/users/' + btn.dataset.pass + '/password', { password }); toast('Пароль сменён'); }
+          catch (err) { fail(err); }
+        };
+      });
+      $('appModalCard').querySelectorAll('[data-admin]').forEach(btn => {
+        btn.onclick = async () => {
+          try { await api('POST', '/api/admin/users/' + btn.dataset.admin + '/admin', { is_admin: btn.dataset.value === '1' }); await openAdminModal(); }
+          catch (err) { fail(err); }
+        };
+      });
+      $('appModalCard').querySelectorAll('[data-userdel]').forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm('Удалить пользователя? Его таблицы тоже будут удалены.')) return;
+          try { await api('DELETE', '/api/admin/users/' + btn.dataset.userdel); await openAdminModal(); toast('Пользователь удалён'); }
+          catch (err) { fail(err); }
+        };
+      });
+    }
+
+    async function initApp() {
+      try {
+        const res = await api('GET', '/api/me');
+        me = res.user;
+        if (!me) { location.replace('/'); return; }
+      } catch { $('loadingScreen').remove(); return; }
+      $('userName').textContent = me.display_name || me.login;
+      $('adminBtn').classList.toggle('hidden', !me.is_admin);
+      try {
+        const params = new URLSearchParams(location.search);
+        const sid = params.get('section'), tid = params.get('id');
+        if (sid) await openSection(+sid);
+        else if (tid) await openTable(+tid);
+        else {
+          await refreshSections();
+          if (sections.length) await openSection(sections[0].id);
+          else {
+            const created = await api('POST', '/api/tables', { title: 'Моя таблица' });
+            await openTable(created.id);
+          }
+        }
+      } catch (err) {
+        toast('Ошибка загрузки: ' + err.message);
+        try { await loadFirstAvailable(); }
+        catch (fallbackErr) { toast('Нет доступных разделов'); }
+      }
+      ready = true;
+      suppressSave = true; render(); suppressSave = false;
+      updateSaveLabel();
+      $('loadingScreen').remove();
+    }
+
+    $('appModal').addEventListener('click', e => { if (e.target.id === 'appModal') closeModal(); });
+    $('appModalCard').addEventListener('click', e => { if (e.target.matches('[data-close]')) closeModal(); });
+    $('logoutBtn').addEventListener('click', async () => {
+      try { await api('POST', '/api/logout'); } catch {}
+      try { localStorage.removeItem(LS_KEY); } catch {}
+      location.replace('/');
+    });
+    $('adminBtn').addEventListener('click', () => openAdminModal().catch(err => toast(err.message)));
+    $('tablesBtn').addEventListener('click', () => openTablesModal().catch(err => toast(err.message)));
+    $('saveServerBtn').addEventListener('click', () => saveToServer(true));
+    $('shareBtn').addEventListener('click', () => openShareModal().catch(err => toast(err.message)));
+
+    render();
+    initApp();
+  })();
+  </script>
+</body>
+</html>

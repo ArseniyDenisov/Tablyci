@@ -1,0 +1,15 @@
+services:
+  table-editor:
+    build: .
+    container_name: table-editor
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+    environment:
+      APP_ROOT: /app
+      DATA_DIR: /data
+      PORT: 8000
+      ADMIN_LOGIN: admin
+      ADMIN_PASSWORD: admin123
+    restart: unless-stopped

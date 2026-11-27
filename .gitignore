@@ -1,0 +1,9 @@
+# Локальные данные и сессии — не коммитим
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Python
+__pycache__/
+*.py[cod]

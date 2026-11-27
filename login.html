@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Вход — Табличный редактор</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      min-height: 100vh; display: grid; place-items: center;
+      background: radial-gradient(circle at 50% 0%, #1c2340, #0b0d13 65%);
+      color: #e6e9f0; font: 14px/1.5 "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    .card {
+      width: min(380px, 92vw); padding: 30px; border-radius: 14px;
+      background: rgba(24, 28, 42, .96); border: 1px solid #323a52;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .55);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; font-weight: 700; font-size: 17px; }
+    .mark {
+      width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+      background: linear-gradient(135deg, #6d8bff, #a06bff);
+    }
+    .mark svg { width: 18px; height: 18px; }
+    label { display: block; margin-bottom: 6px; color: #9aa5bd; font-size: 12px; }
+    input {
+      width: 100%; height: 40px; margin-bottom: 16px; padding: 0 12px;
+      border: 1px solid #394156; border-radius: 7px; background: #0e111a;
+      color: #e6e9f0; outline: none; font: inherit;
+    }
+    input:focus { border-color: #6d8bff; box-shadow: 0 0 0 3px rgba(109,139,255,.15); }
+    button {
+      width: 100%; height: 40px; border: 0; border-radius: 7px; cursor: pointer;
+      background: linear-gradient(90deg, #6d8bff, #906bff); color: white; font: 600 14px inherit;
+    }
+    button:disabled { opacity: .5; cursor: default; }
+    .error { min-height: 20px; margin-top: 12px; color: #ff8095; font-size: 12px; }
+    .hint { margin-top: 18px; color: #737d94; font-size: 11px; text-align: center; }
+  </style>
+</head>
+<body>
+  <form class="card" id="loginForm">
+    <div class="brand">
+      <span class="mark">
+        <svg viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="1.6">
+          <rect x="1.5" y="1.5" width="13" height="13" rx="2"/>
+          <path d="M1.5 6h13M1.5 10.5h13M6 1.5v13M10.5 1.5v13"/>
+        </svg>
+      </span>
+      Табличный редактор
+    </div>
+    <label for="login">Логин</label>
+    <input id="login" name="login" autocomplete="username" required autofocus>
+    <label for="password">Пароль</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit" id="submit">Войти</button>
+    <div class="error" id="error"></div>
+    <div class="hint">Доступ формирует администратор в локальной сети</div>
+  </form>
+
+  <script>
+    (async () => {
+      try {
+        const me = await fetch('/api/me').then(r => r.json());
+        if (me.user) location.replace('/index.html');
+      } catch {}
+    })();
+
+    document.getElementById('loginForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const button = document.getElementById('submit');
+      const error = document.getElementById('error');
+      error.textContent = ''; button.disabled = true;
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            login: document.getElementById('login').value,
+            password: document.getElementById('password').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) { error.textContent = data.error || 'Ошибка входа'; button.disabled = false; return; }
+        location.replace('/index.html' + (new URLSearchParams(location.search).get('next') ? '?' + new URLSearchParams(location.search) : ''));
+      } catch (err) {
+        error.textContent = 'Сервер недоступен'; button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
